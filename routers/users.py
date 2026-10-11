@@ -2,20 +2,21 @@ from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.openapi.models import OAuth2
 from core.security import create_access_token, verify_password
 from schemas.user import UserLogin, LoginResponse
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 
 from database.db import get_db
 from models.user import User
 from schemas.user import UserCreate, UserResponse
 from core.security import get_password_hash, get_current_user
+from core.email import send_real_welcome_email 
 
 router = APIRouter(prefix="/users", tags=["Users API"])
 
 
 # User registation
 @router.post("/register")
-def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
+def register_user(user_data: UserCreate, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
 
     #check email is already exist or not
     existing_user = db.query(User).filter(User.email == user_data.email).first()
@@ -36,6 +37,7 @@ def register_user(user_data: UserCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(new_user)
 
+    background_tasks.add_task(send_real_welcome_email, new_user.email, new_user.name)
     return{
         "message": "User created Successfully!",
         'data': new_user
@@ -81,3 +83,4 @@ def login(user_credentials: OAuth2PasswordRequestForm = Depends(), db: Session =
 @router.get('/me', response_model=UserResponse)
 def get_profile(current_user: User = Depends(get_current_user)):
     return current_user
+
